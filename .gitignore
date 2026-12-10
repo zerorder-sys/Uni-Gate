@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+.local/
+backups/
+uploads/
+*.ugbackup
+*.zip
