@@ -21,7 +21,10 @@ try {
   credentials.secret ??= randomBytes(48).toString('base64url');
   await writeFile(resolve(local,'development.json'),JSON.stringify(credentials),{ mode:0o600 });
   const port = process.env.PORT || '3000';
-  const child = spawn(process.execPath,['--import','tsx','--watch','server/src/index.ts'],{ stdio:'inherit',env:{ ...process.env,
+  // Node's built-in --watch restarts forever when Vite middleware writes and
+  // imports its temporary config. tsx watch understands generated files and
+  // ignores hidden paths such as .local and node_modules.
+  const child = spawn(process.execPath,[resolve('node_modules/tsx/dist/cli.mjs'),'watch','server/src/index.ts'],{ stdio:'inherit',env:{ ...process.env,
     ADMIN_PASSWORD_HASH:process.env.ADMIN_PASSWORD_HASH || credentials.hash,SESSION_SECRET:process.env.SESSION_SECRET || credentials.secret,
     NODE_ENV:'development',UNIGATE_VITE:'1',APP_ORIGIN:process.env.APP_ORIGIN || `http://localhost:${port}`,PORT:port } });
   const stop = () => child.kill('SIGTERM');
