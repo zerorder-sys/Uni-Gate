@@ -55,7 +55,7 @@ The production application is a single same-origin Node service: Express serves 
 ### Reader
 
 - Published snapshot rendering, not a live draft.
-- Full HTML pages rendered in an isolated sandbox with their own styles and scripts.
+- Full HTML pages launched on demand into a full-screen isolated sandbox with their own styles and scripts.
 - Session-bound protected media, range requests and short-lived signed media tickets.
 - GFM, syntax highlighting, KaTeX math, Mermaid diagrams, callouts, resource embeds and heading table of contents.
 - Reading progress, updated timestamp, access expiry polling and a newer-version prompt.
@@ -353,10 +353,11 @@ A page can publish either a Markdown document or a complete HTML document. Choos
 
 ### HTML isolation and delivery
 
-Published HTML is never returned as part of the JSON document payload. The reader requests a short-lived ticket, then loads the document in an iframe:
+Published HTML is never returned as part of the JSON document payload. The reader shows the page title and description with a **Load page** button, then opens the document in a viewport-filling stage:
 
-- The five-minute ticket is HMAC-signed and bound to the visitor grant (or administrator session) and the HTTP-only `ug_device` cookie. Tickets are single-flow, not stored in the database, and expire independently of the frame.
+- The five-minute ticket is HMAC-signed and bound to the visitor grant (or administrator session) and the HTTP-only `ug_device` cookie. It is requested when the reader launches the page, and the published version format and access state are rechecked when the frame loads.
 - The response is `text/html` with `Cache-Control: private, no-store`, its own restrictive CSP and a `sandbox` directive.
+- The stage fills the viewport and keeps a small **Exit page** control visible over the document.
 - The iframe also declares `sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"`. It does **not** include `allow-same-origin` or `allow-popups-to-escape-sandbox`, so the frame and any popups it opens run in an opaque origin.
 - The HTML document cannot read the parent page, gateway cookies, `sessionStorage` grants, administrator sessions or administrator API responses. It cannot navigate the top-level page.
 - External HTTPS resources are allowed so real pages can load fonts, scripts, images and APIs. Those requests originate from the visitor's browser and can expose the visitor's IP address to the external host.
@@ -509,7 +510,7 @@ Browser tests build the production bundle, start an isolated service on port `31
 
 - Public portal behavior, input normalization, mobile layout and theme/quality preferences.
 - Tab-scoped grants, rich Markdown, Mermaid, locking, and a fresh tab losing access.
-- HTML delivery through a signed ticket, including working inline styles and scripts inside the sandboxed frame.
+- HTML description entry, on-demand full-screen delivery through a signed ticket, and working inline styles and scripts inside the sandboxed frame.
 - Chromium optical pixel displacement plus conservative fallback assertions for Firefox and WebKit.
 - Administrator login, Markdown/HTML editor autosave and format switching, private HTML preview, appearance samples and workspace navigation.
 

@@ -23,13 +23,21 @@ test('tab-scoped protected viewer, rich syntax and explicit locking',async({page
   const fresh=await context.newPage();await fresh.goto('/view');await expect(fresh.getByRole('heading',{name:'Access ended'})).toBeVisible();await fresh.close();
   await page.getByRole('button',{name:'Lock & return'}).click();await expect(page).toHaveURL(/\/$/);expect(await page.evaluate(()=>sessionStorage.getItem('ug.grant'))).toBeNull();
 });
-test('sandboxed HTML document keeps its own styles and scripts',async({page})=>{
+test('HTML page entry loads a sandboxed full-screen document on demand',async({page})=>{
   await page.goto('/');await enter(page,process.env.UG_TEST_HTML_CODE!);
   await expect(page.getByRole('heading',{name:'HTML field notes'})).toBeVisible();
-  const frame=page.frameLocator('.document iframe.html-frame');
+  await expect(page.getByText('A sandboxed HTML document')).toBeVisible();
+  await expect(page.locator('.document iframe.html-frame')).toHaveCount(0);
+  await page.getByRole('button',{name:'Load page'}).click();
+  const stage=page.locator('.html-stage');
+  await expect(stage).toBeVisible();
+  const frame=page.frameLocator('.html-stage iframe.html-stage-frame');
   await expect(frame.getByRole('heading',{name:'Inside the sandbox'})).toBeVisible();
   await expect(frame.locator('body')).toHaveAttribute('data-runtime','yes');
   expect(await frame.locator('h1').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(18, 52, 86)');
+  await page.getByRole('button',{name:'Exit page'}).click();
+  await expect(stage).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Load page'})).toBeVisible();
 });
 test('optical checkerboard and conservative browser fallbacks',async({page,browserName},info)=>{
   await page.goto('/');await page.getByText('System online').waitFor();
