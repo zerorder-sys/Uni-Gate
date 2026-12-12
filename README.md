@@ -532,7 +532,7 @@ The Vite build emits harmless warnings about Zod annotation comments and large M
 
 ## Known limitations
 
-- **Live Render smoke test only.** The production deployment has been checked for a healthy database connection, public settings and the protected portal, but it has not been load-tested or subjected to a long-running soak test.
+- **Live Render smoke test only.** The production deployment has been checked for a healthy database connection, public settings, the protected portal and the sandboxed HTML ticket route, but it has not been load-tested or subjected to a long-running soak test.
 - **Optical refraction is Chromium-only.** Firefox and WebKit use the balanced fallback. Chromium uses a scene-composited displacement filter rather than `backdrop-filter` displacement, because the latter does not move backdrop pixels reliably. Playwright WebKit is not a real Safari/iPhone test.
 - **Render free-plan sleeps.** Scheduled publishing and cleanup are not continuous background jobs. Exact-time scheduling requires an always-on plan.
 - **Single administrator.** There is no multi-user admin, roles, invitations, email delivery or password-reset flow.

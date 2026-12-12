@@ -37,6 +37,7 @@ export function application(s: Store, serveClient = true) {
   app.use('/api',(req,res,next)=>req.path.startsWith('/v1/admin/')?next():smallJson(req,res,next));
   const media = mediaRoutes(s);
   app.use('/api/v1',accessRoutes(s),media.publicApi,htmlRoutes(s));
+  // HTML tickets must match before the generic /pages/:id/:action router.
   app.use('/api/v1/admin',requireAdmin(s),editorJson,async (_req,_res,next) => { await reconcile(s); next(); },adminRoutes(s),adminHtmlRoutes(s),pageRoutes(s),media.admin,backupRoutes(s));
   app.use('/api',(_req,res) => { res.status(404).json({ error:'Endpoint not found.' }); });
   if (serveClient) {

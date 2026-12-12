@@ -4,7 +4,7 @@ import { newPage,snapshot } from '../server/src/publishing';
 import { now } from '../server/src/http';
 import { access } from 'node:fs/promises';
 await access('dist/client/index.html').catch(()=>{throw new Error('Run npm run build before browser tests.');});
-if(!process.env.UG_TEST_CODE||!process.env.UG_TEST_PASSWORD)throw new Error('Start the test service through Playwright.');
+if(!process.env.UG_TEST_CODE||!process.env.UG_TEST_HTML_CODE||!process.env.UG_TEST_PASSWORD)throw new Error('Start the test service through Playwright.');
 const f=await fixture(3198,process.env.UG_TEST_PASSWORD);
 const p=newPage({title:'Browser field notes',tags:[],description:'Private test document',layout:'Standard article',format:'markdown',markdown:
   '## Optics\n\n**Curved surfaces** bend light.\n\n| Profile | Index |\n| --- | --- |\n| Crystal | 1.5 |\n\n:::note\nThis is a controlled callout.\n:::\n\nInline math: $a^2+b^2$.\n\n```js\nconst index = 1.5;\n```\n\n::linkcard[https://example.com]{title="Resources"}\n\n```mermaid\nflowchart LR\n  Light --> Glass\n```'});
