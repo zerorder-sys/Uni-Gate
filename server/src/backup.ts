@@ -8,7 +8,7 @@ import { ObjectId, type Document } from 'mongodb';
 import yazl from 'yazl';
 import yauzl from 'yauzl';
 import { z } from 'zod';
-import { pageSchema, versionSchema, codeSchema, mediaSchema, settingsSchema, analyticsSchema, logSchema, id, references, type Settings } from '../../shared/schema';
+import { pageSchema, versionSchema, codeSchema, mediaSchema, settingsSchema, analyticsSchema, logSchema, formatOf, id, references, type Settings } from '../../shared/schema';
 import type { Store } from './database';
 import { demand, HttpError, now } from './http';
 import { byteLimit, cleanName, fileDigest, gridWrite, inspectFile, receive, temporary } from './media';
@@ -74,7 +74,7 @@ async function validated(s: Store, file: string, dir: string) {
   demand([...entries.keys()].filter(n => n.startsWith('files/')).length === available.size,422,'Unlisted file in archive.');
   const pageIds = new Set(rows.pages.map(p => p._id)), versions = new Map(rows.page_versions.map(v => [v._id,v]));
   const validateRefs = (text: string, ids: string[]) => {
-    demand(Buffer.byteLength(text)<=cfg.markdownBytes,413,'Backup Markdown exceeds the server limit.');
+    demand(Buffer.byteLength(text)<=cfg.markdownBytes,413,'Backup document content exceeds the server limit.');
     demand([...references(text)].sort().join() === [...ids].sort().join() && ids.every(x => available.has(x)),422,'Invalid media references.');
   };
   for (const p of rows.pages) {
@@ -122,7 +122,7 @@ export function backupRoutes(s: Store) {
       text = text.replaceAll(`media:${m._id}`,file);
       zip.addReadStreamLazy(file,{ compress:false },cb => cb(null,s.bucket.openDownloadStream(new ObjectId(m.fileId))));
     }
-    zip.addBuffer(Buffer.from(text),'document.md'); res.attachment('unigate-page.zip');
+    zip.addBuffer(Buffer.from(text),`document.${formatOf(p.draft)==='html'?'html':'md'}`); res.attachment('unigate-page.zip');
     const done = pipeline(zip.outputStream,res); zip.end(); await done;
   });
   r.get('/backup', async (req,res) => {

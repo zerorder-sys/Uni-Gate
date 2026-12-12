@@ -21,12 +21,12 @@ const groups:{title:string;keys:ScalarKey[]}[]=[
   {title:'Branding & public portal',keys:['name','tagline','welcome','announcement','unlockLabel','footerText','copyright','logo','favicon','themeSwitch']},
   {title:'Locale & availability',keys:['language','timezone','maintenance','maintenanceMessage','errorMessage']},
   {title:'Access defaults',keys:['visitorMinutes','defaultExpiryDays','defaultMaximum']},
-  {title:'Reading & Markdown',keys:['defaultLayout','math','diagrams','embeds','externalImages','media','updatedTimestamp','progress']},
+  {title:'Reading & documents',keys:['defaultLayout','math','diagrams','embeds','externalImages','media','updatedTimestamp','progress']},
   {title:'Storage & processing',keys:['storageMB','markdownBytes','imageBytes','attachmentBytes','pdfBytes','audioBytes','videoBytes','imageQuality']},
   {title:'Retention policies',keys:['versionRetention','recycleDays','analyticsDays','logDays']},
 ];
 export const human=(s:string)=>s.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());
-const labels:Partial<Record<ScalarKey,string>>={visitorMinutes:'Visitor session duration (minutes, 1–480)',defaultExpiryDays:'Default expiry in days (0 = none)',defaultMaximum:'Default redemption limit (0 = unlimited)',storageMB:'Total media budget (MB)',versionRetention:'Versions retained per page',recycleDays:'Recycle-bin retention (days)',analyticsDays:'Analytics retention (days)',logDays:'Activity log retention (days)',language:'Language / locale',name:'Application name',updatedTimestamp:'Show last-updated timestamps',progress:'Show reading progress',themeSwitch:'Show theme switcher'};
+const labels:Partial<Record<ScalarKey,string>>={visitorMinutes:'Visitor session duration (minutes, 1-480)',defaultExpiryDays:'Default expiry in days (0 = none)',defaultMaximum:'Default redemption limit (0 = unlimited)',storageMB:'Total media budget (MB)',markdownBytes:'Document content limit (bytes, Markdown or HTML)',versionRetention:'Versions retained per page',recycleDays:'Recycle-bin retention (days)',analyticsDays:'Analytics retention (days)',logDays:'Activity log retention (days)',language:'Language / locale',name:'Application name',updatedTimestamp:'Show last-updated timestamps',progress:'Show reading progress',themeSwitch:'Show theme switcher'};
 function SettingsForm({doc}:{doc:ConfigDoc}){
   const [cfg,setCfg]=useState(doc.value),[rev,setRev]=useState(doc.revision),act=useAction(),{notify}=useSite(),file=useRef<HTMLInputElement>(null);
   const set=(k:ScalarKey,v:Settings[ScalarKey])=>setCfg(s=>({...s,[k]:v}));

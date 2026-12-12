@@ -23,6 +23,14 @@ test('tab-scoped protected viewer, rich syntax and explicit locking',async({page
   const fresh=await context.newPage();await fresh.goto('/view');await expect(fresh.getByRole('heading',{name:'Access ended'})).toBeVisible();await fresh.close();
   await page.getByRole('button',{name:'Lock & return'}).click();await expect(page).toHaveURL(/\/$/);expect(await page.evaluate(()=>sessionStorage.getItem('ug.grant'))).toBeNull();
 });
+test('sandboxed HTML document keeps its own styles and scripts',async({page})=>{
+  await page.goto('/');await enter(page,process.env.UG_TEST_HTML_CODE!);
+  await expect(page.getByRole('heading',{name:'HTML field notes'})).toBeVisible();
+  const frame=page.frameLocator('.document iframe.html-frame');
+  await expect(frame.getByRole('heading',{name:'Inside the sandbox'})).toBeVisible();
+  await expect(frame.locator('body')).toHaveAttribute('data-runtime','yes');
+  expect(await frame.locator('h1').evaluate(el=>getComputedStyle(el).color)).toBe('rgb(18, 52, 86)');
+});
 test('optical checkerboard and conservative browser fallbacks',async({page,browserName},info)=>{
   await page.goto('/');await page.getByText('System online').waitFor();
   await page.getByRole('button',{name:'Display settings'}).click();await page.getByLabel('Rendering quality').selectOption('Ultra Liquid Glass');await page.getByRole('button',{name:'Close dialog'}).click();
@@ -50,6 +58,12 @@ test('administrator editing, private previews and workspace navigation',async({p
   await expect(page.locator('.preview-pane h2')).toHaveText('Working notes');await expect(page.getByText('Saved',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Save',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Draft checkpoint saved.'})).toBeVisible();
   await page.screenshot({path:info.outputPath('studio-editor.png'),animations:'disabled'});
+  await page.getByRole('group',{name:'Document format'}).getByRole('button',{name:'HTML'}).click();
+  await page.getByLabel('HTML source').fill('<h1>Sandboxed preview</h1><script>document.body.dataset.ready="yes"</script>');
+  await expect(page.locator('.save-status')).toHaveText('Saved');
+  const htmlPreview=page.frameLocator('.preview-pane iframe.html-frame');
+  await expect(htmlPreview.getByRole('heading',{name:'Sandboxed preview'})).toBeVisible();
+  await expect(htmlPreview.locator('body')).toHaveAttribute('data-ready','yes');
   await page.getByRole('link',{name:'Appearance',exact:true}).click();await page.getByLabel('Test scene').selectOption('Checkerboard');await expect(page.locator('.sample-panel')).toBeVisible();
   await page.getByLabel('Component',{exact:true}).selectOption('Toggle switch');await page.getByRole('switch',{name:'Sample switch'}).uncheck();
   await expect(page.getByRole('switch',{name:'Sample switch'})).not.toBeChecked();

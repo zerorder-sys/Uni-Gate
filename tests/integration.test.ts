@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import yazl from 'yazl';
 import { fixture } from './fixture';
 import { environment } from '../server/src/config';
-import type { Page,Media,AccessCode } from '../shared/schema';
+import type { Page,Media,AccessCode,Version } from '../shared/schema';
 import { reconcile } from '../server/src/publishing';
 import { garbageCollect } from '../server/src/backup';
 
@@ -126,16 +126,57 @@ describe.sequential('same-origin UniGate service with isolated replica set',()=>
     await agent.post(`${base}/admin/settings/reset`).set(edit()).send({}).expect(204);
     expect(await f.s.pages.countDocuments()).toBe(1);
   });
+  it('publishes full HTML as a sandboxed, device-bound document and preserves format across workflows',async()=>{
+    const source='<!doctype html><html><head><title>HTML field notes</title><style>body{color:#123}</style></head><body><h1>HTML field notes</h1><script>document.body.dataset.runtime="yes"</script></body></html>';
+    let htmlPage=(await agent.post(`${base}/admin/pages`).set(edit()).send({title:'HTML field notes',description:'Sandboxed document',tags:['html'],layout:'Wide document',format:'html',markdown:source}).expect(201)).body as Page;
+    const htmlCode=(await agent.post(`${base}/admin/codes`).set(edit()).send({pageId:htmlPage._id,maximum:null}).expect(201)).body as AccessCode;
+    await agent.post(`${base}/admin/pages/${htmlPage._id}/publish`).set(edit()).send({revision:htmlPage.draftRev}).expect(204);
+    const redeemed=await redeem(htmlCode.code).expect(200),htmlGrant=redeemed.body.grant as string,htmlDevice=redeemed.headers['set-cookie'][0].split(';')[0];
+    expect((await request(f.app).get(`${base}/content`).set('Authorization',`Bearer ${htmlGrant}`).expect(200)).body.format).toBe('html');
+    const ticket=(await request(f.app).post(`${base}/access/html-ticket`).set({Origin:f.origin,Authorization:`Bearer ${htmlGrant}`,Cookie:htmlDevice}).send({}).expect(200)).body.url as string;
+    const html=await request(f.app).get(ticket).set('Cookie',htmlDevice).expect(200);
+    expect(html.headers['content-type']).toContain('text/html');expect(html.headers['content-security-policy']).toContain('sandbox');
+    expect(html.text).toContain('<script>document.body.dataset.runtime="yes"</script>');
+    await request(f.app).get(ticket).expect(403);
+    const preview=(await agent.post(`${base}/admin/pages/${htmlPage._id}/html-ticket`).set(edit()).send({}).expect(200)).body.url as string;
+    expect((await agent.get(preview).expect(200)).text).toContain('HTML field notes');
+    const versions=(await agent.get(`${base}/admin/pages/${htmlPage._id}/versions`).expect(200)).body.items as Version[];
+    const snapshot=(await agent.post(`${base}/admin/pages/${htmlPage._id}/html-ticket`).set(edit()).send({versionId:versions[0]._id}).expect(200)).body.url as string;
+    await agent.get(snapshot).expect(200);
+    await agent.post(`${base}/admin/pages/${p._id}/html-ticket`).set(edit()).send({}).expect(422);
+
+    await agent.post(`${base}/admin/pages/${htmlPage._id}/duplicate`).set(edit()).send({}).expect(204);
+    const copy=await f.s.pages.findOne({'draft.title':'HTML field notes (copy)'});
+    expect(copy?.draft.format).toBe('html');expect(copy?.draft.markdown).toBe(source);
+
+    await agent.post(`${base}/admin/pages/${htmlPage._id}/schedule`).set(edit()).send({publishAt:new Date(Date.now()+600000).toISOString(),unpublishAt:null,revision:htmlPage.draftRev}).expect(204);
+    const scheduledPage=await f.s.pages.findOne({_id:htmlPage._id});
+    const scheduled=await f.s.versions.findOne({_id:scheduledPage!.scheduledId!});
+    expect(scheduled?.format).toBe('html');
+    await agent.post(`${base}/admin/pages/${htmlPage._id}/cancel-schedule`).set(edit()).send({}).expect(204);
+
+    htmlPage=(await agent.patch(`${base}/admin/pages/${htmlPage._id}`).set(edit()).send({draft:{...htmlPage.draft,format:'markdown',markdown:'# temporary markdown'},revision:htmlPage.draftRev,checkpoint:true}).expect(200)).body as Page;
+    expect(htmlPage.draft.format).toBe('markdown');
+    await agent.post(`${base}/admin/pages/${htmlPage._id}/versions/${versions[0]._id}/restore`).set(edit()).send({}).expect(204);
+    htmlPage=(await agent.get(`${base}/admin/pages/${htmlPage._id}`).expect(200)).body as Page;
+    expect(htmlPage.draft.format).toBe('html');expect(htmlPage.draft.markdown).toBe(source);
+
+    await request(f.app).post(`${base}/access/revoke`).set({Origin:f.origin,Authorization:`Bearer ${htmlGrant}`}).expect(204);
+    await request(f.app).get(ticket).set('Cookie',htmlDevice).expect(401);
+  });
   it('exports a streaming ZIP and validates, previews, rolls back conflicts and restores staged data',async()=>{
     const r=await agent.get(`${base}/admin/backup`).buffer(true).parse((res,cb)=>{const chunks:Buffer[]=[];res.on('data',c=>chunks.push(c));res.on('end',()=>cb(null,Buffer.concat(chunks)));}).expect(200);
     archive=r.body;expect(archive.subarray(0,2).toString()).toBe('PK');
     const stage=await agent.post(`${base}/admin/restore`).set(edit()).attach('file',archive,'backup.zip').expect(200);
-    expect(stage.body.summary.pages.conflicts).toBe(1);
+    expect(stage.body.summary.pages.conflicts).toBe(3);
     await agent.post(`${base}/admin/restore/${stage.body.stageId}`).set(edit()).send({policy:'abort'}).expect(409);
     await agent.post(`${base}/admin/restore/${stage.body.stageId}`).set(edit()).send({policy:'replace'}).expect(204);
     expect(await f.s.stages.countDocuments()).toBe(0);expect(await f.s.media.countDocuments()).toBe(1);
     const restored=(await f.s.media.findOne({_id:asset._id}))!;expect(restored.fileId).not.toBe(asset.fileId);
     expect((await agent.get(`${base}/admin/media/${asset._id}/file`)).body.length).toBe(asset.size);
+    const restoredHtml=await f.s.pages.findOne({'draft.title':'HTML field notes'});
+    expect(restoredHtml?.draft.format).toBe('html');
+    expect((await f.s.versions.findOne({pageId:restoredHtml!._id,number:1}))?.format).toBe('html');
     await garbageCollect(f.s);
   });
   it('rejects archives outside the allowlist without staging changes, and rejects oversized media',async()=>{

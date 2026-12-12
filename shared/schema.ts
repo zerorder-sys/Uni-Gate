@@ -6,11 +6,15 @@ export const instant = z.iso.datetime().transform(value => new Date(value).toISO
 export const codeFormat = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/);
 export const httpsUrl = z.url({ protocol: /^https$/ }).max(2048).refine(v => { const u = new URL(v); return !u.username && !u.password; });
 export const layouts = ['Standard article', 'Wide document', 'Compact resources', 'Full-width'] as const;
+export const contentFormats = ['markdown', 'html'] as const;
+export type ContentFormat = typeof contentFormats[number];
 export const draftSchema = z.strictObject({
   title: z.string().trim().min(1).max(180), description: z.string().max(1500),
+  // `markdown` stores the active document source for both formats; `format` selects the renderer.
   markdown: z.string().max(1048576), tags: z.array(z.string().trim().min(1).max(48)).max(30),
-  layout: z.enum(layouts),
+  layout: z.enum(layouts), format: z.enum(contentFormats).default('markdown'),
 });
+export function formatOf(value: { format?: string } | null | undefined): ContentFormat { return value?.format === 'html' ? 'html' : 'markdown'; }
 export type Draft = z.infer<typeof draftSchema>;
 export const versionSchema = draftSchema.extend({
   _id: id, pageId: id, number: z.int().positive(), mediaIds: z.array(id),
@@ -50,8 +54,8 @@ export type Media = z.infer<typeof mediaSchema>;
 export const analyticsSchema = z.strictObject({ _id: z.string().max(100), day: z.iso.date(), pageId: id, codeId: id, count: z.int().positive() });
 export const logSchema = z.strictObject({ _id: id, action: z.string().max(150), resource: z.string().max(180), summary: z.string().max(240), outcome: z.enum(['success', 'denied', 'failure']), at: instant });
 export type Activity = z.infer<typeof logSchema>;
-export function references(markdown: string): string[] {
-  return [...new Set(Array.from(markdown.matchAll(/(?:media:|::(?:audio|video|pdf|file)\[(?:media:)?)([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})/gi), match => match[1].toLowerCase()))];
+export function references(content: string): string[] {
+  return [...new Set(Array.from(content.matchAll(/(?:media:|::(?:audio|video|pdf|file)\[(?:media:)?)([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})/gi), match => match[1].toLowerCase()))];
 }
 export function safeLink(value: string): boolean {
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; }

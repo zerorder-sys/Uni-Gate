@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientSession } from 'mongodb';
 import type { Store } from './database';
-import { references, type Draft, type Page, type Settings, type Version } from '../../shared/schema';
+import { formatOf, references, type Draft, type Page, type Settings, type Version } from '../../shared/schema';
 import { demand, now } from './http';
 
 export async function verifyMedia(s: Store, ids: string[], session: ClientSession) {
@@ -11,14 +11,14 @@ export async function verifyMedia(s: Store, ids: string[], session: ClientSessio
   demand(r.matchedCount === ids.length, 422, 'A referenced media item does not exist.');
 }
 export async function checkDraft(s: Store, draft: Draft, config: Settings, session: ClientSession) {
-  demand(Buffer.byteLength(draft.markdown) <= Math.min(config.markdownBytes, s.env.MAX_MARKDOWN_BYTES), 413, 'Markdown exceeds the configured limit.');
+  demand(Buffer.byteLength(draft.markdown) <= Math.min(config.markdownBytes, s.env.MAX_MARKDOWN_BYTES), 413, 'Document content exceeds the configured limit.');
   const refs = references(draft.markdown);
   await verifyMedia(s, refs, session);
   return refs;
 }
 export function newPage(draft: Draft): Page {
-  const timestamp = now();
-  return { _id: randomUUID(), draft, mediaIds: references(draft.markdown), draftRev: 1, accessRev: 0, sequence: 0,
+  const timestamp = now(), normalized = { ...draft, format: formatOf(draft) };
+  return { _id: randomUUID(), draft: normalized, mediaIds: references(normalized.markdown), draftRev: 1, accessRev: 0, sequence: 0,
     publishedId: null, scheduledId: null, publishAt: null, unpublishAt: null, maintenance: false, archived: false,
     deletedAt: null, createdAt: timestamp, updatedAt: timestamp };
 }

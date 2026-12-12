@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { ClientSession, Filter } from 'mongodb';
 import type { Store } from './database';
-import { draftSchema, id, instant, type Page } from '../../shared/schema';
+import { draftSchema, formatOf, id, instant, type Page } from '../../shared/schema';
 import { checkDraft, erasePage, newPage, snapshot, trimHistory } from './publishing';
 import { demand, now, paging } from './http';
 
@@ -84,7 +84,7 @@ export function pageRoutes(s: Store) {
       demand(v && p, 404, 'Version unavailable.');
       await snapshot(s, p, 'Before version restoration', session);
       const { title, description, markdown, tags, layout } = v;
-      p.draft = { title, description, markdown, tags, layout }; p.draftRev++; p.mediaIds = v.mediaIds; p.updatedAt = now();
+      p.draft = { title, description, markdown, tags, layout, format: formatOf(v) }; p.draftRev++; p.mediaIds = v.mediaIds; p.updatedAt = now();
       await s.pages.replaceOne({ _id: pageId }, p, { session }); await trimHistory(s, p, (await s.config(session)).versionRetention, session);
       await s.log('Version restored to draft', pageId, `Version ${v.number}`, 'success', session);
     }); res.sendStatus(204);

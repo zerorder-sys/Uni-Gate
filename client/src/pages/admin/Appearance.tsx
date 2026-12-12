@@ -10,7 +10,7 @@ import { GlassProvider,GlassSurface } from '../../design/liquid-glass/Glass';
 import { GateCells } from '../public/Portal';
 import { Heading,Load,useAction } from './common';
 import { BrandField,human,savedConfig,useConfig,type ConfigDoc } from './Settings';
-const samples=['Homepage','Code input','Buttons','Administrator sidebar','Dashboard cards','Search field','Toggle switch','Slider','Dialog','Markdown viewer','Audio player'];
+const samples=['Homepage','Code input','Buttons','Administrator sidebar','Dashboard cards','Search field','Toggle switch','Slider','Dialog','Document viewer','Audio player'];
 const scenes=['Abstract wallpaper','Checkerboard','Color gradient','Uploaded image','Bright background','Dark background','High-contrast pattern'];
 function SampleAudio(){const [url,setUrl]=useState('');useEffect(()=>{
   const n=16000,b=new ArrayBuffer(44+2*n),v=new DataView(b),word=(s:string,o:number)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));

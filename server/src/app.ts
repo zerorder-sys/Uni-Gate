@@ -9,6 +9,7 @@ import { adminRoutes } from './admin';
 import { pageRoutes } from './pages';
 import { mediaRoutes } from './media';
 import { backupRoutes } from './backup';
+import { adminHtmlRoutes, htmlRoutes } from './html';
 import { HttpError, requireAdmin } from './http';
 import { reconcile } from './publishing';
 export function application(s: Store, serveClient = true) {
@@ -35,8 +36,8 @@ export function application(s: Store, serveClient = true) {
   const smallJson=express.json({limit:'4kb',strict:true}),editorJson=express.json({limit:'7mb',strict:true});
   app.use('/api',(req,res,next)=>req.path.startsWith('/v1/admin/')?next():smallJson(req,res,next));
   const media = mediaRoutes(s);
-  app.use('/api/v1',accessRoutes(s),media.publicApi);
-  app.use('/api/v1/admin',requireAdmin(s),editorJson,async (_req,_res,next) => { await reconcile(s); next(); },adminRoutes(s),pageRoutes(s),media.admin,backupRoutes(s));
+  app.use('/api/v1',accessRoutes(s),media.publicApi,htmlRoutes(s));
+  app.use('/api/v1/admin',requireAdmin(s),editorJson,async (_req,_res,next) => { await reconcile(s); next(); },adminRoutes(s),adminHtmlRoutes(s),pageRoutes(s),media.admin,backupRoutes(s));
   app.use('/api',(_req,res) => { res.status(404).json({ error:'Endpoint not found.' }); });
   if (serveClient) {
     const root = resolve('dist/client');

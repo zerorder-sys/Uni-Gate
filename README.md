@@ -1,6 +1,6 @@
 # UniGate
 
-UniGate is a self-hosted, code-gated Markdown publishing platform. One six-character access code opens one published document for one browser tab. A hidden administrator flow exposes a complete publishing workspace behind the same gateway. The public interface is built around a Liquid Glass visual system with a real, map-driven optical refraction path on Chromium and conservative CSS fallbacks elsewhere.
+UniGate is a self-hosted, code-gated publishing platform for Markdown and HTML documents. One six-character access code opens one published document for one browser tab. A hidden administrator flow exposes a complete publishing workspace behind the same gateway. The public interface is built around a Liquid Glass visual system with a real, map-driven optical refraction path on Chromium and conservative CSS fallbacks elsewhere.
 
 The production application is a single same-origin Node service: Express serves the compiled React application and the API from one process, so there is no separate frontend host or CORS configuration.
 
@@ -14,6 +14,7 @@ The production application is a single same-origin Node service: Express serves 
 - [Access and security model](#access-and-security-model)
 - [Publishing workflow](#publishing-workflow)
 - [Markdown authoring](#markdown-authoring)
+- [HTML authoring](#html-authoring)
 - [Media](#media)
 - [Appearance and Liquid Glass](#appearance-and-liquid-glass)
 - [Backups and restore](#backups-and-restore)
@@ -39,7 +40,7 @@ The production application is a single same-origin Node service: Express serves 
 
 - Overview dashboard with page, code, visit and storage summaries.
 - Page list with search, filters, sorting, bulk actions and a recycle bin.
-- Rich Markdown editor with autosave, conflict detection, split/preview/full modes, toolbar, media insertion and keyboard search.
+- Rich Markdown and HTML editor with autosave, conflict detection, split/preview/full modes, a format switch, file import, media insertion for Markdown and keyboard search.
 - Immutable version history with diffs and restore-to-draft.
 - Publish snapshots, scheduled publish and scheduled unpublish.
 - Per-page maintenance mode.
@@ -54,6 +55,7 @@ The production application is a single same-origin Node service: Express serves 
 ### Reader
 
 - Published snapshot rendering, not a live draft.
+- Full HTML pages rendered in an isolated sandbox with their own styles and scripts.
 - Session-bound protected media, range requests and short-lived signed media tickets.
 - GFM, syntax highlighting, KaTeX math, Mermaid diagrams, callouts, resource embeds and heading table of contents.
 - Reading progress, updated timestamp, access expiry polling and a newer-version prompt.
@@ -65,8 +67,9 @@ The production application is a single same-origin Node service: Express serves 
 | --- | --- |
 | Frontend | React 19, Vite 7, TypeScript, Tailwind CSS 4, React Router 7 |
 | Client data | TanStack Query, React Hook Form, Zod, Radix UI, Lucide, Motion |
-| Editor | CodeMirror 6 |
+| Editor | CodeMirror 6 with Markdown and HTML language support |
 | Markdown | react-markdown, remark GFM/directives/math, rehype-katex, highlight.js, Mermaid |
+| HTML delivery | Signed, device-bound tickets with a dedicated CSP and sandboxed opaque-origin frame |
 | Server | Express 5, TypeScript, Node.js 24 |
 | Database | MongoDB 7+ replica set, official MongoDB Node driver |
 | Files | MongoDB GridFS (`assets` bucket) |
@@ -188,7 +191,7 @@ The first successful database connection seeds the settings document with defaul
 | `APP_DEFAULT_TIMEZONE` | No | `Asia/Kolkata` | Used only when settings are first seeded. |
 | `VISITOR_SESSION_TTL_MINUTES` | No | `480` | Maximum visitor grant lifetime; per-code expiry can shorten it. |
 | `ADMIN_SESSION_TTL_MINUTES` | No | `720` | Administrator session lifetime. |
-| `MAX_MARKDOWN_BYTES` | No | `1048576` | Also the upper bound for the runtime setting. |
+| `MAX_MARKDOWN_BYTES` | No | `1048576` | Document content limit for Markdown and HTML pages. The name is retained for compatibility and it is also the upper bound for the runtime setting. |
 | `MAX_IMAGE_BYTES` | No | `5242880` | Applies to original and optimized images. |
 | `MAX_ATTACHMENT_BYTES` | No | `10485760` | Text/CSV/Markdown attachment limit. |
 | `MAX_PDF_BYTES` | No | `15728640` | PDF limit. |
@@ -209,6 +212,7 @@ Runtime settings can lower limits and retention, but cannot raise them above the
 - A grant is bound to the code revision and page access revision. Changing a code, disabling it, unpublishing, archiving, trashing, restoring, or changing page access invalidates existing grants.
 - Grants are bearer tokens. The client keeps the token in `sessionStorage`; the server stores only an HMAC derivative.
 - Media tickets are signed, expire after five minutes, and are bound to the visitor grant plus the HTTP-only `ug_device` cookie. Protected media is rechecked against the published version on every ticket use.
+- HTML documents use the same ticket pattern. The five-minute ticket is bound to the visitor grant (or administrator session) and the `ug_device` cookie, and the published version format and access state are rechecked when the frame loads.
 - `Lock & return` revokes the grant server-side and clears the tab token.
 
 ### Administrator sessions
@@ -222,7 +226,8 @@ Runtime settings can lower limits and retention, but cannot raise them above the
 
 ### Request protections
 
-- Helmet with a restrictive CSP; raw HTML in Markdown is not rendered.
+- Helmet with a restrictive CSP; raw HTML embedded in Markdown is not rendered.
+- HTML page content is intentionally not sanitized. It is served with its own CSP and `sandbox` directive, then embedded in a sandboxed iframe without `allow-same-origin`, so it runs in an opaque origin with no access to the gateway's cookies, storage, DOM or administrator APIs.
 - Strict same-origin verification for non-GET `/api` requests.
 - `Origin` and `Sec-Fetch-Site` checks.
 - Helmet HSTS in production and `noindex` headers globally.
@@ -335,6 +340,30 @@ Images use the normal Markdown form with a media id:
 
 The editor's media picker inserts the correct reference. Referenced media is checked against the upload library when a draft is saved or published.
 
+## HTML authoring
+
+A page can publish either a Markdown document or a complete HTML document. Choose **HTML** in the editor's document-format switch, or use **Import HTML** to load a `.html`/`.htm` file as UTF-8. The source is autosaved, versioned, scheduled and published through the same workflow as Markdown; snapshots, restore, duplication and backups retain the format.
+
+- The HTML source is published as authored. Inline and external CSS and JavaScript run, including scripts that modify the document at runtime.
+- The delivered document has its own response CSP. The main application CSP does not apply to the sandboxed frame.
+- HTML is not sanitized. Treat every HTML page as trusted administrator code, exactly like custom application code.
+- Switching format does not convert content. Markdown switched to HTML is interpreted as HTML source, and HTML switched back to Markdown is interpreted as Markdown.
+- The editor preview and version previews use the same ticket and sandbox path as the published reader.
+- Raw HTML embedded inside a Markdown page is still skipped. Use the HTML format when a full document is required.
+
+### HTML isolation and delivery
+
+Published HTML is never returned as part of the JSON document payload. The reader requests a short-lived ticket, then loads the document in an iframe:
+
+- The five-minute ticket is HMAC-signed and bound to the visitor grant (or administrator session) and the HTTP-only `ug_device` cookie. Tickets are single-flow, not stored in the database, and expire independently of the frame.
+- The response is `text/html` with `Cache-Control: private, no-store`, its own restrictive CSP and a `sandbox` directive.
+- The iframe also declares `sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"`. It does **not** include `allow-same-origin` or `allow-popups-to-escape-sandbox`, so the frame and any popups it opens run in an opaque origin.
+- The HTML document cannot read the parent page, gateway cookies, `sessionStorage` grants, administrator sessions or administrator API responses. It cannot navigate the top-level page.
+- External HTTPS resources are allowed so real pages can load fonts, scripts, images and APIs. Those requests originate from the visitor's browser and can expose the visitor's IP address to the external host.
+- Forms, downloads, modals and popups are enabled for compatibility. Mutating administrator APIs still require the administrator session cookie, the CSRF header and same-origin verification.
+
+Protected `media:` references are a Markdown rendering feature. They are not resolved inside HTML pages. Use self-contained data URIs, public branding URLs or external HTTPS assets in HTML documents.
+
 ## Media
 
 - Accepted types: JPEG, PNG, WebP, GIF, PDF, MP3, OGG/Opus, WAV, M4A, MP4, WebM, plain text, CSV and Markdown.
@@ -386,11 +415,14 @@ Animation pauses when the page is hidden. `prefers-reduced-motion` is respected 
 - `manifest.json` and `settings.json`.
 - Pages, immutable versions, access codes, media records, analytics and activity logs.
 - Original media binaries under `files/`.
+- Page source and format metadata for every Markdown and HTML draft and version.
 - Optional exclusion of analytics and/or activity logs.
+
+A single-page bundle exports the source as `document.md` or `document.html` and rewrites referenced media into a `media/` folder.
 
 Excluded by design: administrator password hash, administrator sessions, login challenges, visitor grants, rate-limit records and staged restores.
 
-Backups contain private documents, original files and **plaintext access codes**. They are not encrypted by UniGate. Store them in a private, access-controlled location.
+Backups contain private documents, original files and **plaintext access codes**. They are not encrypted by UniGate. Store them in a private, access-controlled location. HTML page bundles are active content: open an exported `document.html` in an isolated profile or edit it as text rather than double-clicking an untrusted archive.
 
 ### Restore
 
@@ -465,20 +497,21 @@ The repository was validated locally on Windows with Node 24.15.0:
 ```text
 npm run lint        pass
 npm run typecheck   pass
-npm test            27 tests passed (2 files)
-npm run test:e2e    12 tests passed (Chromium, Firefox, WebKit)
+npm test            28 tests passed (2 files)
+npm run test:e2e    15 tests passed (Chromium, Firefox, WebKit)
 npm run build       pass
 npm audit --omit=dev 0 vulnerabilities
 ```
 
 Unit and integration tests use an isolated MongoDB Memory Server **replica set**. The test fixture always creates a database named `unigate`, generates random credentials, and never reads a developer database or `semtrack`. The first test run downloads a MongoDB 7.0.24 binary (roughly 600 MB) into the local MongoDB Memory Server cache.
 
-Browser tests build the production bundle, start an isolated service on port `3198`, seed a rich Markdown page, and cover:
+Browser tests build the production bundle, start an isolated service on port `3198`, seed a rich Markdown page and a sandboxed HTML page, and cover:
 
 - Public portal behavior, input normalization, mobile layout and theme/quality preferences.
 - Tab-scoped grants, rich Markdown, Mermaid, locking, and a fresh tab losing access.
+- HTML delivery through a signed ticket, including working inline styles and scripts inside the sandboxed frame.
 - Chromium optical pixel displacement plus conservative fallback assertions for Firefox and WebKit.
-- Administrator login, editor autosave, private previews, appearance samples and workspace navigation.
+- Administrator login, Markdown/HTML editor autosave and format switching, private HTML preview, appearance samples and workspace navigation.
 
 Commands:
 
@@ -499,13 +532,15 @@ The Vite build emits harmless warnings about Zod annotation comments and large M
 
 ## Known limitations
 
-- **No live deployment has been verified.** No Atlas credentials, Render account or public origin were supplied to this repository. The Render instructions above are configuration, not proof of a live deployment.
+- **Live Render smoke test only.** The production deployment has been checked for a healthy database connection, public settings and the protected portal, but it has not been load-tested or subjected to a long-running soak test.
 - **Optical refraction is Chromium-only.** Firefox and WebKit use the balanced fallback. Chromium uses a scene-composited displacement filter rather than `backdrop-filter` displacement, because the latter does not move backdrop pixels reliably. Playwright WebKit is not a real Safari/iPhone test.
 - **Render free-plan sleeps.** Scheduled publishing and cleanup are not continuous background jobs. Exact-time scheduling requires an always-on plan.
 - **Single administrator.** There is no multi-user admin, roles, invitations, email delivery or password-reset flow.
 - **Single-instance design.** Backup/upload concurrency is process-local; do not horizontally scale without redesigning those locks.
 - **Backups are unencrypted.** They include content, media and plaintext access codes. Protect the archive outside the app.
-- **No antivirus or content sanitization service.** Uploads are type/signature/pixel validated, and raw HTML is not rendered, but an administrator-supplied PDF or media file should still be treated as untrusted.
+- **No antivirus or content sanitization service.** Uploads are type/signature/pixel validated, and raw HTML embedded in Markdown is not rendered. HTML pages are intentionally not sanitized: they are trusted administrator code, isolated in a sandboxed opaque-origin frame. An administrator-supplied PDF, media file or HTML page should still be treated as untrusted outside the app.
+- **HTML pages can contact external services.** Full HTML permits external HTTPS resources, so a page can load third-party assets or APIs and expose the visitor's IP address to those hosts. Isolation prevents access to the gateway, not to the wider internet.
+- **HTML media references are not expanded.** Protected `media:` tickets are a Markdown feature. Use data URIs, public branding URLs or external HTTPS assets in HTML documents.
 - **MongoDB is external state.** Backups cover the `unigate` application data, not Atlas users, network rules or cluster settings. Atlas snapshots and access control remain the operator's responsibility.
 - **Custom CSS is deliberately narrow.** It is not a general-purpose theme engine.
 - **Local development MongoDB is not production.** The bundled memory server is for convenience and tests; use Atlas or a managed replica set for durable hosting.
@@ -521,6 +556,7 @@ client/src
     components/        shared UI primitives
     Scene.tsx          background scene renderer
   features/markdown/   Markdown, math, extensions and Mermaid
+  features/html/       Sandboxed HTML frame
   pages/public/        portal, login and reader
   pages/admin/         CMS screens
   services/            API client and query helpers
@@ -531,6 +567,7 @@ server/src
   admin.ts             dashboard, codes, analytics and settings
   pages.ts             page CRUD, versions, scheduling and operations
   media.ts             upload validation, GridFS, tickets and streaming
+  html.ts              signed HTML tickets and sandboxed delivery
   backup.ts            streaming export, validation, staging and restore
   publishing.ts        snapshots, access revisions and reconciliation
   database.ts          MongoDB setup, indexes, sessions and transactions
